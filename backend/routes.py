@@ -51,3 +51,76 @@ def parse_json(data):
 ######################################################################
 # INSERT CODE HERE
 ######################################################################
+
+@app.route("/health", methods=["GET"])
+def health_check():
+    return {"status":"OK"}
+
+@app.route("/count", methods=["GET"])
+def count():
+    count = db.songs.count_documents({})
+    return {"count": count}, 200
+
+@app.route("/song", methods=["GET"])
+def get_songs():
+    result = db.songs.find({})
+    songs = json.loads(json_util.dumps(result))
+    return {"songs": list(songs)}, 200
+
+@app.route("/song/<id>", methods=["GET"])
+def get_song_by_id(id):
+    song = db.songs.find_one({"id": id})
+    if not song:
+        return {"message": f"song with id {id} not found"}, 404
+
+    return parse_json(song), 200
+
+@app.route("/song", methods=["POST"])
+def create_song():
+    """Create a new song"""
+    song = request.get_json()
+
+    if not song or "id" not in song:
+        return {"message": "Invalid song data"}, 400
+
+    # Check if a song with this id already exists
+    existing = db.songs.find_one({"id": song["id"]})
+    if existing:
+        return {"message": f"song with id {song['id']} already present"}, 302
+
+    # Insert into MongoDB
+    db.songs.insert_one(song)
+
+    return parse_json(song), 201
+
+@app.route("/song/<int:id>", methods=["PUT"])
+def update_song(id):
+    """Update an existing song"""
+    new_data = request.get_json()
+
+    if not new_data:
+        return {"message": "Invalid request body"}, 400
+
+    # Check if song exists
+    existing = db.songs.find_one({"id": id})
+    if not existing:
+        return {"message": "song not found"}, 404
+
+    # Update the song with new data
+    db.songs.update_one({"id": id}, {"$set": new_data})
+
+    # Fetch the updated song to return
+    updated_song = db.songs.find_one({"id": id})
+    return parse_json(updated_song), 200
+
+@app.route("/song/<int:id>", methods=["DELETE"])
+def delete_song(id):
+    """Delete a song by its id"""
+    result = db.songs.delete_one({"id": id})
+
+    if result.deleted_count == 0:
+        return {"message": "song not found"}, 404
+
+    # Success: return no content
+    return "", 204
+
